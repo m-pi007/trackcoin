@@ -180,6 +180,52 @@
     return { totalA: a.total, totalB: b.total, delta: b.total - a.total, countA: a.count, countB: b.count, categories: rows };
   }
 
+  function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
+  function monthKeyOf(iso) { return iso.slice(0, 7); }
+
+  function recurringDueISO(rec, year, monthIndex) {
+    if (!rec.active) return null;
+    const day = Math.min(rec.dayOfMonth || 1, daysInMonth(year, monthIndex));
+    return year + '-' + pad2(monthIndex + 1) + '-' + pad2(day);
+  }
+
+  function applyRecurring(state, today, makeId) {
+    const now = fromISO(today);
+    const key = now.getFullYear() + '-' + pad2(now.getMonth() + 1);
+    const created = [];
+    for (const rec of state.recurring || []) {
+      if (!rec.active) continue;
+      if (rec.lastApplied === key) continue;
+      const due = recurringDueISO(rec, now.getFullYear(), now.getMonth());
+      if (!due || due > today) continue;
+      created.push({
+        id: makeId(), trackerId: rec.trackerId, date: due, time: rec.time || null,
+        amount: rec.amount, currency: rec.currency, categoryId: rec.categoryId,
+        place: rec.place || '', paymentId: rec.paymentId, note: rec.note || '',
+        recurringId: rec.id, receiptIds: [], createdAt: Date.now(),
+      });
+      rec.lastApplied = key;
+    }
+    return created;
+  }
+
+  function bookRecurringNow(state, rec, today, makeId) {
+    const key = monthKeyOf(today);
+    const exists = (state.expenses || []).some(e => e.recurringId === rec.id && monthKeyOf(e.date) === key);
+    if (exists) return null;
+    const now = fromISO(today);
+    const due = recurringDueISO(rec, now.getFullYear(), now.getMonth()) || today;
+    const date = due > today ? today : due;
+    const e = {
+      id: makeId(), trackerId: rec.trackerId, date, time: rec.time || null,
+      amount: rec.amount, currency: rec.currency, categoryId: rec.categoryId,
+      place: rec.place || '', paymentId: rec.paymentId, note: rec.note || '',
+      recurringId: rec.id, receiptIds: [], createdAt: Date.now(),
+    };
+    rec.lastApplied = key;
+    return e;
+  }
+
   const chfFmt = new Intl.NumberFormat('de-CH', { style: 'currency', currency: 'CHF' });
   const numFmt = new Intl.NumberFormat('de-CH', { maximumFractionDigits: 2 });
   function fmtCHF(n) { return chfFmt.format(n || 0); }
@@ -210,6 +256,7 @@
     isoWeek, fromISOWeek, weekInputValue, fromWeekInput, monthInputValue, fromMonthInput,
     periodOf, shiftPeriod, periodDays, periodLabel, budgetForPeriod,
     toCHF, expensesInPeriod, sortExpenses, summarize, compareSummaries,
+    daysInMonth, monthKeyOf, recurringDueISO, applyRecurring, bookRecurringNow,
     fmtCHF, fmtNum, fmtDate, fmtWeekday, toCSV, csvCell,
   };
 });

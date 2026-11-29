@@ -54,6 +54,8 @@ global.TCLogic = require('../js/logic.js');
 global.TCStore = require('../js/store.js');
 require('../js/app.js');
 
+async function main() {
+
 function textOf(node) {
   if (!node) return '';
   let s = node._text || node.text || '';
@@ -103,7 +105,11 @@ const curYear = String(new Date().getFullYear());
 assert.ok(textOf(main).includes(curYear), 'Jahresansicht aktiv (' + curYear + ')');
 clickByText(main, 'Monat');
 
-const before = JSON.parse(storage.get('tripcoin.v1')).expenses.length;
+const seeded = JSON.parse(storage.get('tripcoin.v1'));
+assert.ok(seeded.recurring.length === 1, 'Seed mit wiederkehrender Ausgabe');
+assert.ok(seeded.expenses.some(e => e.recurringId === 'r-demo'), 'Wiederkehrende Miete wurde beim Start automatisch gebucht');
+
+const before = seeded.expenses.length;
 const form = findAll(main, n => n.tag === 'form')[0];
 assert.ok(form, 'Formular vorhanden');
 const inputs = findAll(form, n => n.tag === 'input' || n.tag === 'select');
@@ -111,16 +117,20 @@ const amount = inputs.find(n => n.attrs.type === 'number');
 const date = inputs.find(n => n.attrs.type === 'date');
 amount.value = '12.50';
 date.value = '2025-06-10';
-(form.listeners.submit || []).forEach(f => f({ preventDefault() {} }));
+await Promise.all((form.listeners.submit || []).map(f => f.call(form, { preventDefault() {} })));
 const after = JSON.parse(storage.get('tripcoin.v1')).expenses.length;
 assert.strictEqual(after, before + 1, 'Ausgabe wurde gespeichert');
 const saved = JSON.parse(storage.get('tripcoin.v1')).expenses.find(e => e.amount === 12.5);
 assert.strictEqual(saved.currency, 'CHF');
 assert.strictEqual(saved.date, '2025-06-10');
+assert.ok(Array.isArray(saved.receiptIds), 'receiptIds gesetzt');
 
 const rows = findAll(byId['#main'], n => n.className === 'expense-row');
 assert.ok(rows.length > 0, 'Ausgabenliste gerendert');
 rows[0].click();
 assert.ok(textOf(byId['#main']).includes('bearbeiten'), 'Bearbeiten-Modus nach Klick');
 
-console.log('UI-Smoke-Test bestanden ✔ (Übersicht, Vergleich, Verwaltung, Erfassen, Bearbeiten)');
+console.log('UI-Smoke-Test bestanden ✔ (Übersicht, Vergleich, Verwaltung, Erfassen, Bearbeiten, Recurring)');
+}
+
+main().catch(err => { console.error(err); process.exit(1); });

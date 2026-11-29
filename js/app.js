@@ -18,6 +18,9 @@
     },
   };
 
+  let formReceipts = [];
+  let removedReceipts = [];
+
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
@@ -136,8 +139,27 @@
     main.appendChild(renderPeriodPanel(t));
   }
 
+  function renderReceiptPreviews(box) {
+    box.innerHTML = '';
+    for (const r of formReceipts) {
+      const img = el('img', { src: r.url, alt: 'Beleg', style: 'width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);' });
+      const rm = el('button', {
+        class: 'btn btn-danger btn-sm', type: 'button', text: '✕', style: 'margin-left:2px;',
+        onclick: () => {
+          formReceipts = formReceipts.filter(x => x.id !== r.id);
+          if (r.existing) removedReceipts.push(r.id);
+          if (r.url && r.url.startsWith('blob:')) URL.revokeObjectURL(r.url);
+          renderReceiptPreviews(box);
+        },
+      });
+      box.appendChild(el('span', { style: 'display:inline-flex;align-items:center;' }, [img, rm]));
+    }
+  }
+
   function renderExpenseForm(t) {
     const editing = ui.editing ? state.expenses.find(e => e.id === ui.editing) : null;
+    formReceipts = [];
+    removedReceipts = [];
     const panel = el('section', { class: 'panel' });
     const head = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;' }, [
       el('h2', { text: editing ? '✏️ Ausgabe bearbeiten' : '➕ Ausgabe erfassen' }),
@@ -173,6 +195,15 @@
     }
     pay.value = editing ? editing.paymentId : (state.paymentMethods[0] && state.paymentMethods[0].id);
     const note = el('input', { type: 'text', placeholder: 'optional', value: editing ? editing.note : '' });
+    const fileInput = el('input', { type: 'file', accept: 'image/*', multiple: 'multiple', capture: 'environment' });
+    const previewBox = el('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;' });
+    fileInput.addEventListener('change', () => {
+      for (const f of fileInput.files || []) {
+        formReceipts.push({ id: S.uid(), blob: f, existing: false, url: URL.createObjectURL(f) });
+      }
+      fileInput.value = '';
+      renderReceiptPreviews(previewBox);
+    });
 
     grid.appendChild(el('label', {}, ['Betrag', amount]));
     grid.appendChild(el('label', {}, ['Währung', currency]));
@@ -182,6 +213,7 @@
     grid.appendChild(el('label', {}, ['Ort / Geschäft', place]));
     grid.appendChild(el('label', {}, ['Zahlungsart', pay]));
     grid.appendChild(el('label', { class: 'wide' }, ['Notiz', note]));
+    grid.appendChild(el('label', { class: 'wide' }, ['Belege / Fotos (werden lokal im Browser gespeichert)', fileInput, previewBox]));
     form.appendChild(grid);
 
     const actions = el('div', { class: 'form-actions' });
@@ -202,7 +234,7 @@
     }
     form.appendChild(actions);
 
-    form.addEventListener('submit', (ev) => {
+    form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       const amt = parseFloat(amount.value);
       if (!isFinite(amt) || amt <= 0) { amount.focus(); return; }
@@ -215,7 +247,17 @@
         place: place.value.trim(),
         paymentId: pay.value,
         note: note.value.trim(),
+        receiptIds: [],
       };
+      try {
+        for (const r of formReceipts) {
+          if (!r.existing) await S.receipts.save(r.id, r.blob);
+        }
+        data.receiptIds = formReceipts.map(r => r.id);
+        for (const rid of removedReceipts) {
+          try { await S.receipts.delete(rid); } catch (e) { /* ignorieren */ }
+        }
+      } catch (err) { /* Fotos konnten nicht gespeichert werden */ }
       if (editing) {
         Object.assign(editing, data);
       } else {
@@ -225,6 +267,18 @@
       save();
       renderAll();
     });
+
+    if (editing && editing.receiptIds && editing.receiptIds.length) {
+      (async () => {
+        for (const rid of editing.receiptIds) {
+          try {
+            const blob = await S.receipts.get(rid);
+            if (blob) formReceipts.push({ id: rid, blob, existing: true, url: URL.createObjectURL(blob) });
+          } catch (err) { /* IDB nicht verfügbar */ }
+        }
+        renderReceiptPreviews(previewBox);
+      })();
+    }
 
     panel.appendChild(form);
     return panel;
@@ -357,7 +411,10 @@
           el('div', { class: 'e-main' }, [
             el('div', { class: 'e-place', text: e.place || '—' }),
             el('div', { class: 'e-meta' }, [
-              chip(cat), chip(pm), e.note ? el('span', { text: '📝 ' + e.note }) : null,
+              chip(cat), chip(pm),
+              e.recurringId ? el('span', { text: '🔁 wiederkehrend' }) : null,
+              (e.receiptIds && e.receiptIds.length) ? el('span', { text: '📎 ' + e.receiptIds.length }) : null,
+              e.note ? el('span', { text: '📝 ' + e.note }) : null,
             ]),
           ]),
           el('div', { class: 'e-amount' }, [
@@ -573,6 +630,72 @@
       }),
     ]));
 
+    panel.appendChild(el('h3', { text: 'Wiederkehrende Ausgaben (aktiver Tracker: ' + activeTracker().name + ')' }));
+    const recList = el('div', { style: 'display:flex;flex-direction:column;gap:6px;' });
+    for (const rec of state.recurring.filter(r => r.trackerId === activeTracker().id)) {
+      const now = new Date();
+      const due = L.recurringDueISO(rec, now.getFullYear(), now.getMonth());
+      const booked = rec.lastApplied === L.monthKeyOf(L.todayISO());
+      const cat = categoryById(rec.categoryId);
+      const activeBox = el('input', { type: 'checkbox', title: 'Aktiv' });
+      activeBox.checked = !!rec.active;
+      activeBox.addEventListener('change', () => { rec.active = activeBox.checked; save(); renderAll(); });
+      recList.appendChild(el('div', { class: 'manage-item', style: 'justify-content:space-between;' }, [
+        el('span', { style: 'display:flex;align-items:center;gap:8px;' }, [
+          activeBox,
+          el('span', { class: 'm-name', text: (rec.note || cat.name) + ' · ' + L.fmtCHF(L.toCHF(rec.amount, rec.currency, state.rates)) + ' · Tag ' + rec.dayOfMonth + '/Monat' + (due ? ' · fällig ' + L.fmtDate(due) : '') + (booked ? ' · ✔ gebucht' : '') }),
+        ]),
+        el('span', { style: 'display:flex;gap:6px;' }, [
+          el('button', {
+            class: 'btn btn-sm', type: 'button', text: 'Jetzt buchen',
+            onclick: () => {
+              const e = L.bookRecurringNow(state, rec, L.todayISO(), S.uid);
+              if (e) { state.expenses.push(e); save(); }
+              renderAll();
+            },
+          }),
+          el('button', {
+            class: 'btn btn-danger btn-sm', type: 'button', text: '🗑',
+            onclick: () => {
+              if (!window.confirm('Wiederkehrende Ausgabe löschen?')) return;
+              state.recurring = state.recurring.filter(x => x.id !== rec.id);
+              save(); renderAll();
+            },
+          }),
+        ]),
+      ]));
+    }
+    panel.appendChild(recList);
+    const rAmount = el('input', { type: 'number', step: '0.01', min: '0.01', placeholder: 'Betrag', style: 'width:110px;' });
+    const rCur = el('select', {});
+    for (const code of Object.keys(state.rates)) rCur.appendChild(el('option', { value: code }, code));
+    rCur.value = 'CHF';
+    const rDay = el('input', { type: 'number', min: '1', max: '31', value: '1', title: 'Tag im Monat (1–31)', style: 'width:80px;' });
+    const rCat = el('select', {});
+    for (const c of state.categories) rCat.appendChild(el('option', { value: c.id }, c.name));
+    const rPlace = el('input', { type: 'text', placeholder: 'Ort', style: 'width:130px;' });
+    const rPay = el('select', {});
+    for (const p of state.paymentMethods) rPay.appendChild(el('option', { value: p.id }, p.name));
+    const rNote = el('input', { type: 'text', placeholder: 'Notiz (z. B. Miete)', style: 'width:160px;' });
+    panel.appendChild(el('div', { class: 'add-row' }, [
+      rAmount, rCur, rDay, rCat, rPlace, rPay, rNote,
+      el('button', {
+        class: 'btn btn-primary btn-sm', type: 'button', text: '＋ Wiederkehrend hinzufügen',
+        onclick: () => {
+          const amt = parseFloat(rAmount.value);
+          if (!isFinite(amt) || amt <= 0) { rAmount.focus(); return; }
+          state.recurring.push({
+            id: S.uid(), trackerId: activeTracker().id, amount: amt, currency: rCur.value,
+            categoryId: rCat.value, place: rPlace.value.trim(), paymentId: rPay.value,
+            note: rNote.value.trim(), dayOfMonth: Math.min(31, Math.max(1, parseInt(rDay.value, 10) || 1)),
+            active: true, lastApplied: null, createdAt: Date.now(),
+          });
+          save(); renderAll();
+        },
+      }),
+    ]));
+    panel.appendChild(el('div', { class: 'note', text: 'Wird automatisch gebucht, sobald der Tag im Monat erreicht ist (z. B. Tag 31 → letzter Tag des Monats).' }));
+
     panel.appendChild(el('h3', { text: 'Wechselkurse (alles wird in CHF umgerechnet)' }));
     const table = el('table', { class: 'rates' });
     table.appendChild(el('tr', {}, [
@@ -617,8 +740,12 @@
     panel.appendChild(el('h3', { text: 'Daten' }));
     panel.appendChild(el('div', { class: 'add-row' }, [
       el('button', {
-        class: 'btn', type: 'button', text: '📥 JSON exportieren',
-        onclick: () => download('tripcoin-export-' + L.todayISO() + '.json', JSON.stringify(state, null, 2), 'application/json'),
+        class: 'btn', type: 'button', text: '📥 JSON exportieren (inkl. Fotos)',
+        onclick: async () => {
+          let rc = [];
+          try { rc = await S.receipts.exportAll(); } catch (e) { /* keine Fotos */ }
+          download('tripcoin-export-' + L.todayISO() + '.json', JSON.stringify(Object.assign({}, state, { receipts: rc }), null, 2), 'application/json');
+        },
       }),
       (() => {
         const inp = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none;' });
@@ -628,13 +755,21 @@
           const file = inp.files[0];
           if (!file) return;
           const reader = new FileReader();
-          reader.onload = () => {
+          reader.onload = async () => {
             try {
               const parsed = JSON.parse(String(reader.result));
               if (!S.isValid(parsed)) { window.alert('Ungültige Datei.'); return; }
               if (!window.confirm('Alle aktuellen Daten mit dem Import ersetzen?')) return;
-              state = parsed;
+              if (Array.isArray(parsed.receipts)) {
+                for (const r of parsed.receipts) {
+                  try { await S.receipts.save(r.id, S.receipts.dataURLToBlob(r.dataUrl)); } catch (e) { /* Foto überspringen */ }
+                }
+              }
+              const clean = Object.assign({}, parsed);
+              delete clean.receipts;
+              state = clean;
               if (!state.trackers.some(x => x.id === state.activeTrackerId)) state.activeTrackerId = state.trackers[0] && state.trackers[0].id;
+              if (!Array.isArray(state.recurring)) state.recurring = [];
               save(); renderAll();
             } catch (err) { window.alert('Datei konnte nicht gelesen werden.'); }
           };
@@ -687,6 +822,11 @@
     if (!state.trackers.length) {
       state.trackers.push({ id: S.uid(), name: 'Mein erster Tracker', budgetCHF: 0, color: '#6366f1', createdAt: Date.now() });
       state.activeTrackerId = state.trackers[0].id;
+      save();
+    }
+    const created = L.applyRecurring(state, L.todayISO(), S.uid);
+    if (created.length) {
+      state.expenses.push(...created);
       save();
     }
     renderAll();
