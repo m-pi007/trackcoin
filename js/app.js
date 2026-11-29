@@ -16,7 +16,46 @@
       a: { type: 'month', ref: L.todayISO() },
       b: { type: 'month', ref: L.toISO(L.addDays(L.fromISO(L.todayISO()), -31)) },
     },
+    ratesMsg: '',
   };
+
+  async function refreshRates(silent) {
+    if (silent && state.ratesUpdatedAt === L.todayISO()) return { ok: true, skipped: true };
+    if (typeof fetch !== 'function') {
+      ui.ratesMsg = 'Offline – gespeicherte Kurse werden verwendet.';
+      return { ok: false };
+    }
+    const symbols = Object.keys(state.rates).filter(c => c !== 'CHF').join(',');
+    const urls = [
+      'https://api.frankfurter.dev/v1/latest?base=CHF&symbols=' + encodeURIComponent(symbols),
+      'https://open.er-api.com/v6/latest/CHF',
+    ];
+    for (const url of urls) {
+      try {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+        const res = await fetch(url, ctrl ? { signal: ctrl.signal } : {});
+        if (timer) clearTimeout(timer);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const fetched = L.invertRates(data.rates || {});
+        if (!Object.keys(fetched).length) continue;
+        let changed = 0;
+        for (const cur of Object.keys(fetched)) {
+          if (state.rates[cur] === undefined) continue;
+          if (Math.abs((state.rates[cur] || 0) - fetched[cur]) > 1e-12) changed++;
+          state.rates[cur] = fetched[cur];
+        }
+        state.ratesUpdatedAt = data.date || L.todayISO();
+        state.ratesSource = 'EZB-Referenzkurse via api.frankfurter.dev';
+        save();
+        ui.ratesMsg = 'Kurse aktualisiert (Stand ' + state.ratesUpdatedAt + ') – ' + changed + ' Kurs(e) neu, alle Beträge werden in CHF neu umgerechnet.';
+        return { ok: true, changed };
+      } catch (e) { /* nächste Quelle versuchen */ }
+    }
+    ui.ratesMsg = 'Kurs-Abruf fehlgeschlagen (offline?) – gespeicherte Kurse bleiben aktiv.';
+    return { ok: false };
+  }
 
   let formReceipts = [];
   let removedReceipts = [];
@@ -697,12 +736,29 @@
     panel.appendChild(el('div', { class: 'note', text: 'Wird automatisch gebucht, sobald der Tag im Monat erreicht ist (z. B. Tag 31 → letzter Tag des Monats).' }));
 
     panel.appendChild(el('h3', { text: 'Wechselkurse (alles wird in CHF umgerechnet)' }));
+    const ratesHead = el('div', { class: 'add-row', style: 'margin-bottom:8px;' }, [
+      el('button', {
+        class: 'btn btn-sm', type: 'button', text: '🔄 Aktuelle Kurse laden & anwenden',
+        onclick: async (ev) => {
+          ev.target.disabled = true;
+          await refreshRates(false);
+          renderAll();
+        },
+      }),
+      el('span', {
+        class: 'note',
+        text: state.ratesUpdatedAt
+          ? 'Angewendeter Stand: ' + state.ratesUpdatedAt + ' · Quelle: ' + (state.ratesSource || 'manuell') + (ui.ratesMsg ? ' · ' + ui.ratesMsg : '')
+          : 'Noch kein Abruf – gespeicherte Schätzwerte aktiv.' + (ui.ratesMsg ? ' ' + ui.ratesMsg : ''),
+      }),
+    ]);
+    panel.appendChild(ratesHead);
     const table = el('table', { class: 'rates' });
     table.appendChild(el('tr', {}, [
       el('th', { text: 'Währung' }), el('th', { text: '1 Einheit = (CHF)' }), el('th', {}),
     ]));
     for (const code of Object.keys(state.rates)) {
-      const rate = el('input', { type: 'number', step: '0.0001', min: '0', value: String(state.rates[code]) });
+      const rate = el('input', { type: 'number', step: 'any', min: '0', value: String(state.rates[code]) });
       rate.addEventListener('change', () => {
         const v = parseFloat(rate.value);
         if (isFinite(v) && v > 0) { state.rates[code] = v; save(); renderAll(); }
@@ -830,6 +886,7 @@
       save();
     }
     renderAll();
+    refreshRates(true).finally(() => { if (ui.ratesMsg) renderAll(); });
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);

@@ -152,4 +152,11 @@ const st4 = { recurring: [{ ...rec, dayOfMonth: 28 }], expenses: [] };
 const b2 = L.bookRecurringNow(st4, st4.recurring[0], '2025-06-26', makeId);
 assert.strictEqual(b2.date, '2025-06-26');
 
+const inv = L.invertRates({ EUR: 1.0638, USD: 0.8802, JPY: 187.5, CHF: 1 });
+assert.ok(Math.abs(inv.EUR - 1 / 1.0638) < 1e-12);
+assert.ok(Math.abs(inv.USD - 1 / 0.8802) < 1e-12);
+assert.ok(Math.abs(inv.JPY - 1 / 187.5) < 1e-12);
+assert.ok(Math.abs(inv.CHF - 1) < 1e-12);
+assert.deepStrictEqual(L.invertRates({ X: 0, Y: 'egal', Z: -3 }), {});
+
 console.log('Alle Logik-Tests bestanden ✔');

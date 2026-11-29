@@ -24,7 +24,7 @@ anderes Gerät übertragen.
 
 - **Mehrere Tracker** (z. B. «Allgemein», «Ferien», «Projekt XY») mit eigenem Monatsbudget in CHF – oben rechts umschaltbar.
 - **Ausgaben erfassen:** Betrag, Währung, Datum, Zeit, Kategorie, Ort/Geschäft, Zahlungsart, Notiz. Klick auf eine Zeile = bearbeiten/löschen.
-- **Alles in CHF:** Wechselkurse (CHF, EUR, USD, GBP, JPY …) sind in der Verwaltung anpassbar; Fremdwährungsbeträge werden umgerechnet, der Originalbetrag wird klein angezeigt.
+- **Alles in CHF:** Wechselkurse werden **automatisch abgerufen und angewendet** (EZB-Referenzkurse via `api.frankfurter.dev`, Fallback `open.er-api.com`) – beim App-Start und per Button «🔄 Aktuelle Kurse laden & anwenden». Angezeigter Stand + Quelle in der Verwaltung; manuelle Kurse bleiben als Offline-Fallback erhalten. Fremdwährungsbeträge werden umgerechnet, der Originalbetrag wird klein angezeigt.
 - **Kategorien:** Standard-Kategorien vorhanden (Lebensmittel, Wohnen, Transport …), eigene mit Emoji + Farbe hinzufügbar.
 - **Zahlungsarten:** Bar, Debitkarte, Kreditkarte, Twint, Überweisung … inkl. eigener.
 - **Zeiträume:** Tag / Woche (Mo–So, KW) / Monat / 3 Monate / Jahr, mit ‹ › Navigation und «Heute».
@@ -62,5 +62,5 @@ node tests/ui.smoke.test.js # rendert alle Ansichten headless und simuliert Erfa
 
 ## Hinweise
 
-- Die Wechselkurse sind Schätzwerte und werden **nicht** live aktualisiert – bitte regelmässig in der Verwaltung pflegen.
+- Die Wechselkurse werden automatisch aktualisiert (EZB-Referenzkurse, i. d. R. Vortag). Ohne Internetverbindung werden die zuletzt gespeicherten Kurse verwendet – manuelle Anpassung jederzeit möglich.
 - Beim Löschen einer Kategorie/Zahlungsart, die noch verwendet wird, ist der Lösch-Button deaktiviert.
