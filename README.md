@@ -31,7 +31,19 @@ anderes Gerät übertragen.
 - **Statistik pro Zeitraum:** Gesamt, Ø pro Tag, Budget des Zeitraums, **Verbleibend**, Balkendiagramm nach Kategorie und nach Zahlungsart.
 - **Liste nach Tag sortiert** (neueste zuerst, umschaltbar), filterbar nach Kategorie, Zahlungsart und Freitext.
 - **Vergleich:** beliebige Zeiträume (z. B. Monat vs. Monat, Woche vs. Woche) nebeneinander mit Differenz pro Kategorie.
-- **Export:** JSON (komplett) und CSV (aktiver Tracker).
+- **Wiederkehrende Ausgaben:** z. B. Miete/Abos – werden automatisch gebucht, sobald der Tag im Monat erreicht ist (Tag 31 = letzter Monatstag), oder manuell per «Jetzt buchen».
+- **Belege/Fotos:** Fotos direkt beim Erfassen anhängen (Kamera oder Datei), lokal im Browser (IndexedDB) gespeichert, inkl. in JSON-Export/Import.
+- **Export:** JSON (komplett, inkl. Fotos als Base64) und CSV (aktiver Tracker).
+
+## Auf dem Handy nutzen (GitHub Pages)
+
+Die App ist eine reine Static-Web-App und kann direkt über **GitHub Pages** gehostet werden:
+
+1. Repo → **Settings → Pages → Build and deployment → Source: Deploy from a branch**
+2. Branch wählen (z. B. `main` nach dem Merge bzw. `vibe/trackcoin-app-1ee913`), Ordner `/ (root)` → **Save**
+3. App auf dem Handy öffnen: `https://m-pi007.github.io/trackcoin/` (ggf. «Zum Home-Bildschirm hinzufügen»)
+
+**Wichtig:** Daten (localStorage + Fotos in IndexedDB) liegen **pro Gerät und pro Browser-Origin** – Handy und Desktop sind also getrennte Speicher. Über **Verwaltung → JSON exportieren/importieren** kannst du alles inkl. Fotos zwischen Geräten übertragen.
 
 ## Tests
 

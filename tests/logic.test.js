@@ -110,4 +110,46 @@ assert.strictEqual(lines[0], 'Datum;Zeit;Betrag;Waehrung;Betrag CHF;Kategorie;Or
 assert.ok(lines[1].includes('"Essen ""auswärts"""'), lines[1]);
 assert.ok(lines[1].includes('"Bäckerei; Steiner"'), lines[1]);
 
+assert.strictEqual(L.daysInMonth(2025, 1), 28);
+assert.strictEqual(L.daysInMonth(2024, 1), 29);
+assert.strictEqual(L.daysInMonth(2025, 3), 30);
+
+const rec = { id: 'r1', trackerId: 't1', amount: 100, currency: 'CHF', categoryId: 'c-wohnen', paymentId: 'p-bar', dayOfMonth: 31, active: true, lastApplied: null };
+assert.strictEqual(L.recurringDueISO(rec, 2025, 1), '2025-02-28');
+assert.strictEqual(L.recurringDueISO(rec, 2025, 3), '2025-04-30');
+assert.strictEqual(L.recurringDueISO(rec, 2025, 5), '2025-06-30');
+assert.strictEqual(L.recurringDueISO({ ...rec, dayOfMonth: 15 }, 2025, 5), '2025-06-15');
+assert.strictEqual(L.recurringDueISO({ ...rec, active: false }, 2025, 5), null);
+
+let n = 0;
+const makeId = () => 'x' + (++n);
+const st = { recurring: [{ ...rec, dayOfMonth: 20 }], expenses: [] };
+const created = L.applyRecurring(st, '2025-06-26', makeId);
+assert.strictEqual(created.length, 1);
+assert.strictEqual(created[0].date, '2025-06-20');
+assert.strictEqual(created[0].recurringId, 'r1');
+assert.strictEqual(st.recurring[0].lastApplied, '2025-06');
+assert.strictEqual(L.applyRecurring(st, '2025-06-26', makeId).length, 0);
+
+const st31 = { recurring: [{ ...rec, dayOfMonth: 31 }], expenses: [] };
+assert.strictEqual(L.applyRecurring(st31, '2025-06-26', makeId).length, 0);
+const jun = L.applyRecurring(st31, '2025-06-30', makeId);
+assert.strictEqual(jun.length, 1);
+assert.strictEqual(jun[0].date, '2025-06-30');
+
+const st2 = { recurring: [{ ...rec, dayOfMonth: 31 }], expenses: [] };
+assert.strictEqual(L.applyRecurring(st2, '2025-02-20', makeId).length, 0);
+const feb = L.applyRecurring(st2, '2025-02-28', makeId);
+assert.strictEqual(feb.length, 1);
+assert.strictEqual(feb[0].date, '2025-02-28');
+
+const st3 = { recurring: [{ ...rec, dayOfMonth: 10 }], expenses: [] };
+const b1 = L.bookRecurringNow(st3, st3.recurring[0], '2025-06-26', makeId);
+assert.strictEqual(b1.date, '2025-06-10');
+st3.expenses.push(b1);
+assert.strictEqual(L.bookRecurringNow(st3, st3.recurring[0], '2025-06-26', makeId), null);
+const st4 = { recurring: [{ ...rec, dayOfMonth: 28 }], expenses: [] };
+const b2 = L.bookRecurringNow(st4, st4.recurring[0], '2025-06-26', makeId);
+assert.strictEqual(b2.date, '2025-06-26');
+
 console.log('Alle Logik-Tests bestanden ✔');
