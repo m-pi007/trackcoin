@@ -1,0 +1,9 @@
+{
+  "name": "tripcoin-expense-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lokaler Ausgaben-Tracker in CHF (Tracker, Zeitraeume, Vergleiche)",
+  "scripts": {
+    "test": "node tests/logic.test.js && node tests/ui.smoke.test.js"
+  }
+}
