@@ -180,6 +180,15 @@
     return { totalA: a.total, totalB: b.total, delta: b.total - a.total, countA: a.count, countB: b.count, categories: rows };
   }
 
+  function invertRates(quotes) {
+    const out = {};
+    for (const k of Object.keys(quotes || {})) {
+      const v = Number(quotes[k]);
+      if (isFinite(v) && v > 0) out[k] = 1 / v;
+    }
+    return out;
+  }
+
   function daysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
   function monthKeyOf(iso) { return iso.slice(0, 7); }
 
@@ -256,7 +265,7 @@
     isoWeek, fromISOWeek, weekInputValue, fromWeekInput, monthInputValue, fromMonthInput,
     periodOf, shiftPeriod, periodDays, periodLabel, budgetForPeriod,
     toCHF, expensesInPeriod, sortExpenses, summarize, compareSummaries,
-    daysInMonth, monthKeyOf, recurringDueISO, applyRecurring, bookRecurringNow,
+    daysInMonth, monthKeyOf, recurringDueISO, applyRecurring, bookRecurringNow, invertRates,
     fmtCHF, fmtNum, fmtDate, fmtWeekday, toCSV, csvCell,
   };
 });

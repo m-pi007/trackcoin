@@ -50,6 +50,8 @@ global.self = global;
 global.scrollTo = () => {};
 global.confirm = () => true;
 
+global.fetch = async () => { throw new Error('offline im Test'); };
+
 global.TCLogic = require('../js/logic.js');
 global.TCStore = require('../js/store.js');
 require('../js/app.js');
@@ -130,7 +132,12 @@ assert.ok(rows.length > 0, 'Ausgabenliste gerendert');
 rows[0].click();
 assert.ok(textOf(byId['#main']).includes('bearbeiten'), 'Bearbeiten-Modus nach Klick');
 
-console.log('UI-Smoke-Test bestanden ✔ (Übersicht, Vergleich, Verwaltung, Erfassen, Bearbeiten, Recurring)');
+await new Promise(r => setImmediate(r));
+const afterOffline = JSON.parse(storage.get('tripcoin.v1'));
+assert.strictEqual(afterOffline.rates.CHF, 1, 'Offline: CHF bleibt 1');
+assert.ok(afterOffline.rates.EUR > 0, 'Offline: gespeicherte Kurse bleiben aktiv');
+
+console.log('UI-Smoke-Test bestanden ✔ (Übersicht, Vergleich, Verwaltung, Erfassen, Bearbeiten, Recurring, Offline-Kurse)');
 }
 
 main().catch(err => { console.error(err); process.exit(1); });

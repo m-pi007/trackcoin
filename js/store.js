@@ -45,7 +45,9 @@
         GBP: 1.07,
         JPY: 0.0054,
       },
-      ratesNote: 'Schätzwerte – bitte regelmässig in der Verwaltung aktualisieren.',
+      ratesNote: 'Werden automatisch aktualisiert (EZB-Referenzkurse); manuelle Anpassung jederzeit möglich.',
+      ratesUpdatedAt: null,
+      ratesSource: null,
       recurring: [
         { id: 'r-demo', trackerId: 't-demo', amount: 1450, currency: 'CHF', categoryId: 'c-wohnen', place: 'Vermieterin', paymentId: 'p-ueberweisung', note: 'Miete', dayOfMonth: 1, active: true, lastApplied: null, createdAt: Date.now() },
       ],
@@ -142,6 +144,8 @@
         if (isValid(parsed)) {
           if (!parsed.trackers.some(t => t.id === parsed.activeTrackerId)) parsed.activeTrackerId = parsed.trackers[0] && parsed.trackers[0].id;
           if (!Array.isArray(parsed.recurring)) parsed.recurring = [];
+          if (parsed.ratesUpdatedAt === undefined) parsed.ratesUpdatedAt = null;
+          if (!parsed.ratesSource) parsed.ratesSource = null;
           return parsed;
         }
       }
